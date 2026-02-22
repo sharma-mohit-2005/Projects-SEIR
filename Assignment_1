@@ -3,27 +3,38 @@ import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 
+# Fist let's create a crawler class which would contain all the desired methods to crawl the webpage.
 class My_WebCrawler:
+
+    # Constructor for initializing the crawler.
     def __init__(self, url):
+        # Initializing the desired variables.
         self.url = url
         self.soup = None
+
+        # Loading the webpage through reuests and parsing it with Bs.
         self.first_load_the_page()
     
     def first_load_the_page(self):
+        # Function for loading the page. Used try/catch for eroor handling
         try:
-            res = requests.get(self.url, timeout=10)
-            res.raise_for_status()
-            self.soup = BeautifulSoup(res.text, 'html.parser')
-            return res.text
+            my_web_response = requests.get(self.url, timeout=10)
+            my_web_response.raise_for_status()
+            self.soup = BeautifulSoup(my_web_response.text, 'html.parser')
+            return my_web_response.text
+        
+        # Handling Exceptions in case the page could not be loaded.
         except requests.RequestException as e:
             print(f"Could not load page: {e}")
             sys.exit(1)
 
     def extracting_the_title(self):
+        # Function for extracting the title.
         tag = self.soup.find('title')
         return tag.get_text(strip=True) if tag else "No title"
 
     def parsing_the_body(self):
+        # Function for extracting the body text. Removing script and style tags and cleaning up whitespace.
         body = self.soup.find('body')
         if not body:
             return "No body"
@@ -32,6 +43,7 @@ class My_WebCrawler:
         return ' '.join(body.get_text(separator=' ', strip=True).split())
 
     def collecting_all_pointing_urls(self, base):
+        # Function for collecting all the URLs that the page pg_links to.
         links = []
         for a in self.soup.find_all('a', href=True):
             full = urljoin(base, a['href'])
@@ -40,13 +52,16 @@ class My_WebCrawler:
         return links
 
 def main():
+    # User input from cli.
     url = input("Enter URL: ").strip()
     if not url:
         print("No URL given.")
         sys.exit(1)
 
+    # Creating object of the crawler class and calling.
     crawler = My_WebCrawler(url)
 
+    # Printing the title, body and links.
     print("=== TITLE ===")
     print(crawler.extracting_the_title())
 
@@ -55,11 +70,12 @@ def main():
 
     print("\n=== LINKS ===")
     links_ka_list = crawler.collecting_all_pointing_urls(url)
-    
+
     if not links_ka_list:
         print("No links found.")
     else:
         for link in links_ka_list:
             print(link)
 
+# Calling the main function to execute the crawler.
 main()
