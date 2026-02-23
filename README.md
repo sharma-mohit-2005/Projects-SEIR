@@ -29,16 +29,40 @@ pip install requests beautifulsoup4
 ```bash
 python new_crawler.py
 ```
-Enter any URL when prompted. It will print:
-- Page **Title**
-- Page **Body** text
-- All **Links** found on the page
+Enter the Url:
+```
+Enter URL: https://google.com
+```
+Output:
+```
+=== TITLE ===
+Example Domain
+
+=== BODY ===
+This domain is for use in illustrative examples...
+
+=== LINKS ===
+https://www.iana.org/domains/reserved
+```
 
 ### 2. SimHash Comparator
 ```bash
-python simhash_compare.py https://example.com https://wikipedia.org
+python simhash_compare.py
 ```
-It will print the SimHash of both pages and how many bits are common.
+```
+Enter URL: https://univ.sitare.org
+Enter another URL: https://wikipedia.org
+```
+Output:
+```
+
+SimHash 1 : 3f8a21bc44901ac2
+SimHash 2 : 1f9b31bc44901bc4
+
+Total Bits Common  : 53 / 64  ← includes zeros
+Active Bits Common : 12 / 19  ← accurate
+Real Similarity    : 63.15%
+```
 
 ---
 
@@ -47,40 +71,55 @@ It will print the SimHash of both pages and how many bits are common.
 ### `new_crawler.py`
 | Method | What it does |
 |--------|-------------|
-| `first_load_the_page()` | Fetches the page using `requests` |
+| `first_load_the_page()` | Fetches the page using `requests` with browser-like headers |
 | `extracting_the_title()` | Parses and returns the `<title>` tag |
 | `parsing_the_body()` | Strips scripts/styles, returns clean body text |
 | `collecting_all_pointing_urls()` | Collects all valid `http/https` links |
 
+> ⚠️ Some websites block crawlers with **403 ModSecurity** error.
+> The crawler uses real browser headers to avoid this.
+
 ### `simhash_compare.py`
-| Function | What it does |
+| Method | What it does |
 |----------|-------------|
-| `poly_hash(word)` | 64-bit polynomial rolling hash using `p=53, m=2⁶⁴` |
-| `compute_simhash(text)` | Counts word frequency → computes weighted SimHash |
-| `common_bits(h1, h2)` | XORs two hashes → counts matching bits |
+| `lets_first_grab_the_page_body()` | Fetches and cleans page body |
+| `calculating_the_frequency_of_the_words()` | Counts word frequency, removes stop words |
+| `calculating_polynomial_hash_of_word()` | 64-bit polynomial rolling hash |
+| `lets_calculate_the_simhash_of_the_text()` | Builds SimHash from frequency map |
+| `lets_calculate_the_common_bits()` | Compares two hashes bit by bit |
 
 ---
 
-## 📐 Hash Formula Used
+## 📐 SimHash Algorithm (4 Steps)
 
+**Step 1** — Count word frequencies (these are the weights)
+
+**Step 2** — Generate 64-bit hash for each word:
 $$hash(s) = \sum_{i=0}^{n-1} s[i] \cdot p^i \mod m$$
+Where `p = 53`, `m = 2⁶⁴`
 
-Where:
-- `s[i]` = ASCII value of character at position `i`
-- `p = 53`
-- `m = 2⁶⁴`
+**Step 3** — Build 64-dimensional vector V:
+```
+bit = 1  →  V[i] += frequency
+bit = 0  →  V[i] -= frequency
+```
+
+**Step 4** — Final fingerprint:
+```
+V[i] > 0  →  bit = 1
+V[i] ≤ 0  →  bit = 0
+```
 
 ---
 
-## 📊 Sample Output
+## ⚠️ Known Limitations
 
-```
-SimHash URL1 : a3f2bc4e...
-SimHash URL2 : a3f09c4e...
+| Issue | Reason | Fix Applied |
+|-------|--------|-------------|
+| High fake similarity | Zero bits counted as "common" | Active bits comparison added |
+| 403 Blocked | ModSecurity WAF detects bots | Browser-like headers used |
+| Stop words noise | "the", "a", "is" inflate similarity | `STOP_WORDS` set used |
 
-Bits in Common : 54 / 64
-Similarity     : 84.37%
-```
 
 ---
 
