@@ -1,0 +1,128 @@
+import sys
+import requests
+from bs4 import BeautifulSoup
+
+class SimhashComparator:
+
+    BITS = 64
+
+    # Creating a set of common stop words to ignore during frequency calculation.
+    STOP_WORDS = {
+    "the","a","is","to","and","of","in",
+    "it","that","was","for","on","are","with"
+    }
+
+    def __init__(self,url1, url2):
+        self.url1 = url1
+        self.url2 = url2
+
+    # Main comparison function where all the helper functions are called in seuence.
+    def compare_the_pages(self):
+        body_of_1st_url = self.lets_first_grab_the_page_body(self.url1)
+        body_of_2nd_url = self.lets_first_grab_the_page_body(self.url2)
+
+        word_my_count_of_1st_url = self.calculating_the_frequency_of_the_words(body_of_1st_url)
+        word_my_count_of_2nd_url = self.calculating_the_frequency_of_the_words(body_of_2nd_url)
+
+        first_simhash = self.lets_calculate_the_simhash_of_the_text(word_my_count_of_1st_url)
+        second_simhash = self.lets_calculate_the_simhash_of_the_text(word_my_count_of_2nd_url)
+
+        kitne_same = self.lets_calculate_the_common_bits(first_simhash, second_simhash)
+
+        active = bin(first_simhash | second_simhash).count('1')
+        active_same = bin(~(first_simhash ^ second_simhash) & (first_simhash | second_simhash)).count('1')
+
+
+        print(f"\nSimHash 1 : {first_simhash:014x}")
+        print(f"SimHash 2 : {second_simhash:014x}")
+
+        print(f"\nTotal Bits Common  : {kitne_same} / {self.BITS}  ← This includes the zeros")
+        print(f"Active Bits Common : {active_same} / {active}  ← This is the actual accurate")
+        print(f"\nReal Similarity    : {active_same / active * 100:.2f}%")
+
+
+    # Helper function to fetch the page body, clean it and return the text.
+    def lets_first_grab_the_page_body(self, url):
+        # Fetching the page content and handling exceptions if the page cannot be loaded.
+        try:
+            res = requests.get(url, timeout=10)
+            res.raise_for_status()
+        except requests.RequestException as e:
+            print(f"Failed to fetch {url}: {e}")
+            sys.exit(1)
+
+        soup = BeautifulSoup(res.text, 'html.parser')
+        body = soup.find('body')
+        if not body:
+            return ""
+        for junk in body(["script", "style"]):
+            junk.decompose()
+        return body.get_text(separator=' ', strip=True)
+
+    def calculating_the_frequency_of_the_words(self, text):
+        # Calculating frequency of each word.
+        freq = {}
+        word = ""
+        for ch in text.lower():
+            if ch.isalnum():
+                word += ch
+            else:
+                if word and word not in self.STOP_WORDS:
+                    freq[word] = freq.get(word, 0) + 1
+                    word = ""
+        if word and word not in self.STOP_WORDS:
+            freq[word] = freq.get(word, 0) + 1
+        return freq
+
+    def calculating_polynomial_hash_of_word(self, word):
+        # 64-bit polynomial rolling hash value for a word.
+        P = 53
+        M = 2 ** 64
+        h = 0
+        power = 1
+        for ch in word:
+            h = (h + ord(ch) * power) % M
+            power = (power * P) % M
+        return h
+
+    def lets_calculate_the_simhash_of_the_text(self, freq_map):
+        # simhash computation using the frequency map of words.
+        mera_vec = [0] * self.BITS
+        for word, my_count in freq_map.items():
+            h = self.calculating_polynomial_hash_of_word(word)
+            for i in range(self.BITS):
+                if (h >> i) & 1:
+                    mera_vec[i] += my_count
+                else:
+                    mera_vec[i] -= my_count
+
+        result = 0
+        for i in range(self.BITS):
+            if mera_vec[i] > 0:
+                result |= (1 << i)
+        return result
+
+    def lets_calculate_the_common_bits(self, h1, h2):
+        # counting the number of bits that are the same in both simhashes.
+        kitne_same = 0
+        for i in range(self.BITS):
+            bit1 = (h1 >> i) & 1
+            bit2 = (h2 >> i) & 1
+            if bit1 == bit2:
+                kitne_same += 1
+        return kitne_same
+
+# --- main ---
+def main():
+    # Url input and validation
+    url1 = input("Enter URL: ").strip()
+    url2 = input("Enter another URL: ").strip()
+    if not url1 or not url2:
+        print("No URL given.")
+        sys.exit(1)
+
+    # Creating object.
+    obj = SimhashComparator(url1, url2)
+    obj.compare_the_pages()
+
+main()
